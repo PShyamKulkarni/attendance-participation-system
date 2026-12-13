@@ -29,12 +29,50 @@ export async function requireVerifiedUser() {
     throw new Error("User is not verified");
   }
 
+  if (user.role === UserRole.ADMIN) {
+    if (user.adminId !== null) {
+      throw new Error("Invalid Admin organization configuration");
+    }
+
+    return user;
+  }
+
+  if (
+    user.role !== UserRole.STUDENT &&
+    user.role !== UserRole.INSTRUCTOR
+  ) {
+    throw new Error("Invalid user role");
+  }
+
+  if (!user.adminId) {
+    throw new Error("Organization membership required");
+  }
+
+  const admin = await prisma.user.findUnique({
+    where: {
+      id: user.adminId,
+    },
+    select: {
+      id: true,
+      role: true,
+      status: true,
+      adminId: true,
+    },
+  });
+
+  if (
+    !admin ||
+    admin.role !== UserRole.ADMIN ||
+    admin.status !== UserStatus.VERIFIED ||
+    admin.adminId !== null
+  ) {
+    throw new Error("Invalid organization membership");
+  }
+
   return user;
 }
 
-export async function requireRole(
-  allowedRoles: UserRole[],
-) {
+export async function requireRole(allowedRoles: UserRole[]) {
   const user = await requireVerifiedUser();
 
   if (!allowedRoles.includes(user.role)) {
